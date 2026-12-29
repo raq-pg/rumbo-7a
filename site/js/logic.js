@@ -7,7 +7,7 @@ export const int = (v, min, max) => Math.min(max, Math.max(min, Math.round(Numbe
 export const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 export const mmss = (s) =>
   s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min`;
-export const TYPES = { tiempo: 'Tiempo', series: 'Series', vias: 'Vías', libre: 'Solo marcar' };
+export const TYPES = { tiempo: 'Tiempo', series: 'Series', vias: 'Escalada', libre: 'Solo marcar' };
 export const today = () => {
   const t = new Date();
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
@@ -22,6 +22,46 @@ export const nice = (s) => {
       })
     : 'Sin fecha';
 };
+// ------------------------------------------------------------------ Grados
+
+// Vías en escala francesa y bloques en Fontainebleau. Son escalas distintas: un 6a de vía no equivale a un 6A de bloque.
+const steps = (from, to, letters) =>
+  Array.from({ length: to - from + 1 }, (_, i) => i + from).flatMap((n) =>
+    [...letters].flatMap((l) => [`${n}${l}`, `${n}${l}+`]),
+  );
+export const GRADES = {
+  via: ['3', '4a', '4b', '4c', '5a', '5b', '5c', ...steps(6, 8, 'abc'), '9a'],
+  bloque: ['3', '4', '5', '5+', ...steps(6, 8, 'ABC')],
+};
+// Los ejercicios sin este dato se reconocen por el nombre («Bloques en desplome»).
+export const isBoulder = (e) => e.boulder ?? /^\s*(bloque|b[uú]lder|boulder)/i.test(e.name || '');
+export const scaleOf = (e) => (isBoulder(e) ? 'bloque' : 'via');
+const inScale = (g, k) => (k === 'bloque' ? String(g).toUpperCase() : String(g).toLowerCase());
+export const gradeIndex = (g, k) => GRADES[k].indexOf(inScale(g ?? '', k));
+export const climbWord = (e, n = 1) => (isBoulder(e) ? 'bloque' : 'vía') + (n === 1 ? '' : 's');
+// Grados que anuncia el nombre: «Vías 5c-6a» son 5c y 6a; «Vías 6b», solo 6b.
+export function plannedGrades(e) {
+  const k = scaleOf(e),
+    ix = [...String(e.name || '').matchAll(/(?:^|[^\w+])([3-9][abc]\+?)/gi)]
+      .map((m) => gradeIndex(m[1], k))
+      .filter((i) => i >= 0);
+  return ix.length ? GRADES[k].slice(Math.min(...ix), Math.max(...ix) + 1) : [];
+}
+// Reúne por grado los intentos de una misma escala, del más difícil al más fácil.
+export function byGrade(log, k) {
+  const g = new Map();
+  for (const x of log) {
+    const i = gradeIndex(x.g, k);
+    if (!x.m || i < 0) continue;
+    const o = g.get(i) || { i, g: GRADES[k][i], ok: 0, n: 0, rs: [] };
+    o.n++;
+    if (x.m === 1) o.ok++;
+    if (num(x.r) !== null) o.rs.push(x.r);
+    g.set(i, o);
+  }
+  return [...g.values()].sort((a, b) => b.i - a.i).map(({ rs, ...o }) => ({ ...o, r: mean(rs) }));
+}
+
 export const desc = (e) => {
   const p = [];
   if (e.type === 'tiempo') {
@@ -30,13 +70,13 @@ export const desc = (e) => {
     );
     if (e.reps > 1 && e.rest) p.push(`${e.rest} s entre repeticiones`);
   } else if (e.type === 'series') p.push(`${e.sets} series${e.reps ? ` de ${e.reps}` : ''}`);
-  else if (e.type === 'vias') p.push(e.sets ? `${e.sets} vías` : 'Sin número fijo');
+  else if (e.type === 'vias') p.push(e.sets ? `${e.sets} ${climbWord(e, e.sets)}` : 'Sin número fijo');
   if (e.setRest) p.push(`${mmss(e.setRest)} entre series`);
   return p.join(', ');
 };
-// Cada serie: m (1 hecha, 2 caída), v (repeticiones o segundos), kg (añadidos) y r (esfuerzo de 1 a 10).
+// Cada serie: m (1 hecha, 2 caída), v (repeticiones o segundos), kg (añadidos), r (esfuerzo de 1 a 10) y g (grado, en vías y bloques).
 export const rows = (e) => arr(e.log);
-export const str = (x) => ({ m: x?.m || 0, v: x?.v ?? '', kg: x?.kg ?? '', r: x?.r ?? '' });
+export const str = (x) => ({ m: x?.m || 0, v: x?.v ?? '', kg: x?.kg ?? '', r: x?.r ?? '', g: x?.g ?? '' });
 export const logOf = (r) =>
   r.ex ? Object.fromEntries(arr(r.ex).map((e) => [e.id, { s: rows(e).map(str), n: e.memo || '' }])) : null;
 export const row = (l, i) => {
@@ -53,7 +93,12 @@ export const unit = (e) => (e.type === 'tiempo' && !(e.reps > 1) ? 's' : 'reps')
 export function doneSet(e, l, i) {
   const x = row(l, i);
   x.m = 1;
-  if (e.type === 'vias' || e.type === 'libre') return;
+  if (e.type === 'libre') return;
+  if (e.type === 'vias') {
+    const p = plannedGrades(e);
+    if (!x.g && p.length === 1) x.g = p[0];
+    return;
+  }
   if (x.v === '') x.v = planV(e);
   if (x.kg === '' && i && l.s[i - 1].kg !== '') x.kg = l.s[i - 1].kg;
 }
@@ -66,9 +111,10 @@ export function count(m, e) {
   if (e.type !== 'vias') return `${ok}${e.sets ? `/${e.sets}` : ''} series`;
   const rs = m.map((x) => num(x.r)).filter((x) => x !== null);
   return [
-    `${ok}${e.sets ? `/${e.sets}` : ''} ${ok === 1 && !e.sets ? 'encadenada' : 'encadenadas'}`,
+    `${ok}${e.sets ? `/${e.sets}` : ''} encadenad${isBoulder(e) ? 'o' : 'a'}${ok === 1 && !e.sets ? '' : 's'}`,
     ko ? `${ko} con caída` : '',
     rs.length ? `esfuerzo medio ${fmt(rs.reduce((a, b) => a + b) / rs.length)}` : '',
+    ...byGrade(m, scaleOf(e)).map((x) => `${x.g} × ${x.n}${x.ok < x.n ? ` (${x.n - x.ok} con caída)` : ''}`),
   ]
     .filter(Boolean)
     .join(', ');
@@ -161,6 +207,7 @@ function cleanExercise(e) {
       rest: int(e.rest, 0, 3600),
       setRest: int(e.setRest, 0, 3600),
     });
+  if (type === 'vias' && typeof e.boulder === 'boolean') o.boulder = e.boulder;
   if (e?.bw === true && (type === 'series' || type === 'tiempo')) o.bw = true;
   return o;
 }
@@ -195,6 +242,7 @@ const cleanSession = (s) => ({
       v: between(x?.v, 0, 9999),
       kg: between(x?.kg, -300, 500),
       r: between(x?.r, 1, 10),
+      ...(e?.type === 'vias' && gradeIndex(x?.g, scaleOf(e)) >= 0 ? { g: String(x.g) } : {}),
     })),
     memo: text(e?.memo, 2000),
   })),

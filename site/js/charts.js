@@ -18,6 +18,7 @@ function draw(svg) {
     ys = o.pts.map((p) => p.y),
     yt =
       o.range || ticks(Math.min(...ys) - (o.scatter ? 1 : 0), Math.max(...ys) + (o.scatter ? 1 : 0), o.int),
+    F = o.fy || fmt,
     y0 = yt[0],
     y1 = yt[yt.length - 1],
     Y = (v) => h - B - ((v - y0) / (y1 - y0)) * (h - B - Tt);
@@ -52,7 +53,7 @@ function draw(svg) {
     yt
       .map(
         (v) =>
-          `<line class="g" x1="${L}" x2="${w - Rr / 2}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${esc(fmt(v))}</text>`,
+          `<line class="g" x1="${L}" x2="${w - Rr / 2}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${esc(F(v))}</text>`,
       )
       .join('') +
     xl +
@@ -68,7 +69,7 @@ function draw(svg) {
       .join('') +
     (o.scatter
       ? ''
-      : `<text class="v" x="${c[last][0]}" y="${c[last][1] - 11}" text-anchor="middle">${esc(fmt(o.pts[last].y))}</text>`) +
+      : `<text class="v" x="${c[last][0]}" y="${c[last][1] - 11}" text-anchor="middle">${esc(F(o.pts[last].y))}</text>`) +
     c
       .map(
         (q, i) =>

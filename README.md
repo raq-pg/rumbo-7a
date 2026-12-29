@@ -1,13 +1,13 @@
 # Rumbo al 7a
 
-App web para planificar y registrar entrenamientos de escalada: bloques, semanas, días y ejercicios, temporizador para suspensiones, esfuerzo por serie y métricas. Cada persona tiene su propio plan y sus registros. Las cuentas nuevas no pueden usarla hasta que quien administra las aprueba.
+App web para planificar y registrar entrenamientos de escalada: bloques, semanas, días y ejercicios, temporizador para suspensiones, esfuerzo por serie, grado de vías y bloques, y métricas. Cada persona tiene su propio plan y sus registros. Las cuentas nuevas no pueden usarla hasta que quien administra las aprueba.
 
 La web es estática (HTML, CSS y JavaScript sin compilación) y se publica en GitHub Pages. Los datos y las cuentas están en Supabase.
 
 ## Puesta en marcha
 
 1. **Crea un proyecto en Supabase.** Elige una región europea si tus usuarios están en Europa.
-2. **Crea las tablas.** En SQL Editor, pega y ejecuta `supabase/migrations/20261229000000_inicial.sql`.
+2. **Crea las tablas.** En SQL Editor, pega y ejecuta en orden los archivos de `supabase/migrations/`.
 3. **Conecta la web.** En Project Settings > API Keys, copia la clave publicable (`sb_publishable_…`). Ponla junto a la URL del proyecto en `site/js/config.js`. No uses aquí la clave secreta.
 4. **Publica.** Haz público el repositorio (GitHub Pages lo exige en el plan gratuito). En Settings > Pages, elige *GitHub Actions* como origen. Después, lanza el flujo *Probar y publicar* desde Actions o sube un cambio.
 5. **Indica la dirección de la web a Supabase.** En Authentication > URL Configuration, pon la dirección de GitHub Pages, con la barra final, como Site URL y también en Redirect URLs.
