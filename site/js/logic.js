@@ -1,0 +1,245 @@
+// Lógica sin interfaz: formato, resumen de series, estimación de máximos, fases del temporizador y copias.
+export const newId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const copy = (o) => JSON.parse(JSON.stringify(o));
+export const arr = (a) => (Array.isArray(a) ? a : []);
+export const int = (v, min, max) => Math.min(max, Math.max(min, Math.round(Number(v)) || 0));
+export const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+export const mmss = (s) =>
+  s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min`;
+export const TYPES = { tiempo: 'Tiempo', series: 'Series', vias: 'Vías', libre: 'Solo marcar' };
+export const today = () => {
+  const t = new Date();
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+};
+export const nice = (s) => {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || '');
+  return m
+    ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('es-ES', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      })
+    : 'Sin fecha';
+};
+export const desc = (e) => {
+  const p = [];
+  if (e.type === 'tiempo') {
+    p.push(
+      `${e.sets} ${e.sets === 1 ? 'serie' : 'series'} de ${e.reps > 1 ? `${e.reps} × ` : ''}${e.work} s`,
+    );
+    if (e.reps > 1 && e.rest) p.push(`${e.rest} s entre repeticiones`);
+  } else if (e.type === 'series') p.push(`${e.sets} series${e.reps ? ` de ${e.reps}` : ''}`);
+  else if (e.type === 'vias') p.push(e.sets ? `${e.sets} vías` : 'Sin número fijo');
+  if (e.setRest) p.push(`${mmss(e.setRest)} entre series`);
+  return p.join(', ');
+};
+// Cada serie: m (1 hecha, 2 caída), v (repeticiones o segundos), kg (añadidos) y r (esfuerzo de 1 a 10).
+export const rows = (e) => arr(e.log);
+export const str = (x) => ({ m: x?.m || 0, v: x?.v ?? '', kg: x?.kg ?? '', r: x?.r ?? '' });
+export const logOf = (r) =>
+  r.ex ? Object.fromEntries(arr(r.ex).map((e) => [e.id, { s: rows(e).map(str), n: e.memo || '' }])) : null;
+export const row = (l, i) => {
+  while (l.s.length <= i) l.s.push(str());
+  return l.s[i];
+};
+export const planV = (e) =>
+  e.type === 'tiempo'
+    ? e.reps > 1
+      ? e.reps
+      : e.work
+    : (/^\d+(?!\s*-|\d)/.exec(String(e.reps || '').trim())?.[0] ?? '');
+export const unit = (e) => (e.type === 'tiempo' && !(e.reps > 1) ? 's' : 'reps');
+export function doneSet(e, l, i) {
+  const x = row(l, i);
+  x.m = 1;
+  if (e.type === 'vias' || e.type === 'libre') return;
+  if (x.v === '') x.v = planV(e);
+  if (x.kg === '' && i && l.s[i - 1].kg !== '') x.kg = l.s[i - 1].kg;
+}
+export const total = (e) => (e.type === 'libre' ? 1 : e.sets || 0);
+export const fmt = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
+export function count(m, e) {
+  const ok = m.filter((x) => x.m === 1).length,
+    ko = m.filter((x) => x.m === 2).length;
+  if (e.type === 'libre') return ok ? 'Hecho' : 'Sin hacer';
+  if (e.type !== 'vias') return `${ok}${e.sets ? `/${e.sets}` : ''} series`;
+  const rs = m.map((x) => num(x.r)).filter((x) => x !== null);
+  return [
+    `${ok}${e.sets ? `/${e.sets}` : ''} ${ok === 1 && !e.sets ? 'encadenada' : 'encadenadas'}`,
+    ko ? `${ko} con caída` : '',
+    rs.length ? `esfuerzo medio ${fmt(rs.reduce((a, b) => a + b) / rs.length)}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+// Resume las series y agrupa las consecutivas iguales: «2 × (6 reps, +5 kg, esfuerzo 8)».
+export function sum(e) {
+  const m = rows(e);
+  if (e.type === 'vias' || e.type === 'libre') return count(m, e);
+  const g = [];
+  m.filter((x) => x.m === 1).forEach((x) => {
+    const t = [
+      num(x.v) !== null ? `${x.v} ${unit(e)}` : '',
+      kgs(x.kg),
+      num(x.r) !== null ? `esfuerzo ${fmt(x.r)}` : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const l = g[g.length - 1];
+    l && l.t === t ? l.n++ : g.push({ t, n: 1 });
+  });
+  return g.length && g.some((x) => x.t)
+    ? g.map((x) => (x.t ? `${x.n} × (${x.t})` : `${x.n} ${x.n === 1 ? 'serie' : 'series'}`)).join(' · ')
+    : count(m, e);
+}
+export const kgs = (k) => (num(k) === null ? '' : `${k > 0 ? '+' : ''}${String(k).replace('.', ',')} kg`);
+export const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+export const effs = (r) =>
+  arr(r.ex)
+    .flatMap(rows)
+    .filter((x) => x.m)
+    .map((x) => num(x.r))
+    .filter((x) => x !== null);
+export const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+export const meanEff = (r) => mean(effs(r));
+export function rm(e, x, bw) {
+  if (e.type !== 'series' || x.m !== 1 || num(x.r) === null || x.r < 7 || !(x.v >= 1)) return null;
+  const w = load(e, x, bw),
+    n = x.v + 10 - x.r;
+  if (w === null || w <= 0 || n > 12) return null;
+  return n <= 1 ? w : w * (1 + n / 30);
+}
+export const load = (e, x, bw) => (e.bw ? (num(bw) === null ? null : bw + (num(x.kg) || 0)) : num(x.kg));
+export const short = (d) => {
+  const m = /^\d{4}-(\d\d)-(\d\d)$/.exec(d || '');
+  return m ? `${+m[2]}/${+m[1]}` : '?';
+};
+export const fresh = (k, o) => {
+  o = copy(o);
+  if (k !== 'block') o.id = newId();
+  if (k === 'block') o.weeks = arr(o.weeks).map((w) => fresh('week', w));
+  if (k === 'week') o.days = arr(o.days).map((d) => fresh('day', d));
+  if (k === 'day') o.ex = arr(o.ex).map((e) => fresh('ex', e));
+  return o;
+};
+export function phases(e, from) {
+  const p = [{ k: 'prep', t: 'Prepárate', s: 10, set: from, rep: 1 }];
+  for (let s = from; s <= e.sets; s++) {
+    for (let r = 1; r <= e.reps; r++) {
+      p.push({ k: 'work', t: 'Trabajo', s: e.work, set: s, rep: r, end: r === e.reps });
+      if (r < e.reps && e.rest) p.push({ k: 'rest', t: 'Descanso', s: e.rest, set: s, rep: r + 1 });
+    }
+    if (s < e.sets) {
+      if (e.setRest) p.push({ k: 'rest', t: 'Descanso entre series', s: e.setRest, set: s + 1, rep: 1 });
+      else
+        p.push(
+          { k: 'wait', t: 'Serie hecha', s: 0, set: s + 1, rep: 1 },
+          { k: 'prep', t: 'Prepárate', s: 5, set: s + 1, rep: 1 },
+        );
+    }
+  }
+  return p;
+}
+
+// ------------------------------------------------------------------ Copias
+
+const text = (v, max) => String(v ?? '').slice(0, max);
+const cleanId = (v) => (/^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : newId());
+const isDate = (v) => /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v));
+const between = (v, min, max) => (num(v) !== null && v >= min && v <= max ? v : null);
+
+function cleanExercise(e) {
+  const type = Object.hasOwn(TYPES, e?.type) ? e.type : 'libre';
+  const o = { id: cleanId(e?.id), name: text(e?.name, 80) || 'Ejercicio', type, note: text(e?.note, 200) };
+  if (type !== 'libre') o.sets = int(e.sets, type === 'vias' ? 0 : 1, 50);
+  if (type === 'series') Object.assign(o, { reps: text(e.reps, 30), setRest: int(e.setRest, 0, 3600) });
+  if (type === 'tiempo')
+    Object.assign(o, {
+      reps: int(e.reps, 1, 50),
+      work: int(e.work, 1, 3600),
+      rest: int(e.rest, 0, 3600),
+      setRest: int(e.setRest, 0, 3600),
+    });
+  if (e?.bw === true && (type === 'series' || type === 'tiempo')) o.bw = true;
+  return o;
+}
+
+const cleanBlock = (b, i) => ({
+  name: text(b?.name, 100) || 'Bloque',
+  goal: text(b?.goal, 12),
+  order: num(b?.order) ?? i + 1,
+  weeks: arr(b?.weeks).map((w) => ({
+    id: cleanId(w?.id),
+    tag: text(w?.tag, 30),
+    days: arr(w?.days).map((d) => ({
+      id: cleanId(d?.id),
+      name: text(d?.name, 80) || 'Día',
+      optional: d?.optional === true,
+      ex: arr(d?.ex).map(cleanExercise),
+    })),
+  })),
+});
+
+const cleanSession = (s) => ({
+  status: s.status === 'skipped' ? 'skipped' : 'done',
+  at: { block: text(s.at?.block, 100), week: int(s.at?.week, 1, 10000), day: text(s.at?.day, 100) },
+  date: s.date,
+  ankle: between(s.ankle, 0, 10) === null ? null : Math.round(s.ankle),
+  bw: between(s.bw, 20, 250),
+  notes: text(s.notes, 10000),
+  ex: arr(s.ex).map((e) => ({
+    ...cleanExercise(e),
+    log: arr(e?.log).map((x) => ({
+      m: x?.m === 1 || x?.m === 2 ? x.m : 0,
+      v: between(x?.v, 0, 9999),
+      kg: between(x?.kg, -300, 500),
+      r: between(x?.r, 1, 10),
+    })),
+    memo: text(e?.memo, 2000),
+  })),
+  savedAt: num(s.savedAt) ?? Date.now(),
+});
+
+export const makeBackup = (blocks, sessions) => ({
+  app: 'rumbo-al-7a',
+  format: 1,
+  exportedAt: new Date().toISOString(),
+  blocks,
+  sessions,
+});
+
+// Reconstruye la copia campo a campo: nada que no esperemos llega a la base de datos.
+export function readBackup(json) {
+  let o;
+  try {
+    o = JSON.parse(json);
+  } catch {
+    throw new Error('El archivo no es una copia válida.');
+  }
+  if (o?.app !== 'rumbo-al-7a' || o.format !== 1) throw new Error('El archivo no es una copia de esta app.');
+  const entries = (x) => Object.entries(x && typeof x === 'object' ? x : {});
+  return {
+    blocks: Object.fromEntries(entries(o.blocks).map(([id, b], i) => [cleanId(id), cleanBlock(b, i)])),
+    sessions: Object.fromEntries(
+      entries(o.sessions)
+        .filter(([id, s]) => cleanId(id) === id && isDate(s?.date))
+        .map(([id, s]) => [id, cleanSession(s)]),
+    ),
+  };
+}
+
+export function ticks(a, b, int) {
+  if (a === b) {
+    a -= 1;
+    b += 1;
+  }
+  const r = (b - a) / 3,
+    p = 10 ** Math.floor(Math.log10(r));
+  let s = [1, 2, 2.5, 5, 10].map((k) => k * p).find((k) => k >= r);
+  if (int) s = Math.max(1, Math.ceil(s));
+  const lo = Math.floor(a / s) * s,
+    out = [];
+  for (let v = lo; v < b + s - 1e-9; v += s) out.push(Math.round(v * 1e6) / 1e6);
+  return out;
+}

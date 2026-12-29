@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rumbo al 7a</title>
+<meta name="description" content="Planifica y registra tus entrenamientos de escalada, con temporizador y métricas.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#ffc91f">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<div id="gate" class="gate"><div class="card"><p class="mark-row" aria-hidden="true"><span></span><span></span><span></span><span></span></p><h1>Rumbo al 7a</h1><div id="gateBody"><p>Cargando…</p></div></div></div>
+<div id="shell" hidden>
+<header class="wall"><div class="in">
+<div class="bar0"><div><h1>Rumbo al 7a</h1><p id="lead">Cargando tu progreso…</p></div>
+<nav aria-label="Secciones"><a href="#entrenar">Entrenar</a><a href="#plan">Plan</a><a href="#historial">Historial</a><a href="#metricas">Métricas</a><a href="#cuenta">Cuenta<span id="badge" hidden></span></a></nav></div>
+<div class="scroll" id="chart"><div id="route" role="group" aria-label="Semanas del plan. Elige una"></div><div id="blocks"></div></div><div style="height:16px"></div>
+</div></header>
+<div id="status" role="status" hidden><p class="in"></p></div>
+<main class="in"><section id="session" aria-label="Entrenar"></section><section id="plan" aria-label="Plan" hidden></section>
+<section id="hist" aria-label="Historial" hidden><div class="head"><h2>Historial</h2></div><p class="soft" id="none">Aún no hay sesiones guardadas.</p><ul id="log" style="margin-top:14px"></ul></section>
+<section id="met" aria-label="Métricas" hidden><div><h2>Métricas</h2><p style="margin-top:14px;max-width:420px"><label class="lab" for="filter">Ejercicio</label><select id="filter"></select></p></div><div id="metBody" style="display:grid;gap:36px"></div></section><section id="account" aria-label="Cuenta" hidden></section><div id="tip" hidden></div></main>
+<dialog id="item" aria-labelledby="itemT"></dialog>
+<dialog id="timer" aria-label="Temporizador"><h2 id="tName"></h2><div id="tMain"><p id="tPhase" aria-live="assertive"></p><p id="tNum"></p><p id="tInfo"></p><p id="tNext"></p><p id="tEff" style="margin-top:18px" hidden><label class="lab" for="tR"></label><select id="tR" style="max-width:200px;color:var(--ink)"></select></p></div><div id="tBar"><i></i></div>
+<div class="acts"><button class="btn" id="tBack">Anterior</button><button class="btn big" id="tPause">Pausa</button><button class="btn" id="tSkip">Saltar</button><button class="btn" id="tMute">Sonido: sí</button><button class="btn" id="tClose">Cerrar</button></div></dialog>
+<div id="toast" role="status" hidden><span></span><button class="link" id="undo">Deshacer</button></div>
+</div>
+<script src="vendor/supabase-2.120.0.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
