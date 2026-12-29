@@ -191,12 +191,11 @@ nav a[aria-current] {
   background: var(--strap);
   color: var(--onstrap);
   font-weight: 700;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 24px;
   width: max-content;
-  max-width: 100%;
-  padding: 0 6px;
-  overflow: hidden;
+  white-space: nowrap;
+  padding: 0 4px;
   border-radius: var(--blob);
   flex: none;
 }

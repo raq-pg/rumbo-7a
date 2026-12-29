@@ -152,7 +152,7 @@ function wall() {
       const ds = arr(w.days),
         now = n && n.w.id === w.id,
         h = ds.length > 4 ? Math.floor(88 / ds.length) - 4 : 18;
-      return `<button class="wk ${now ? 'now' : ''} ${last ? 'last' : ''}" data-week="${esc(w.id)}" style="--h:${Math.max(6, h)}px" aria-pressed="${c?.w.id === w.id}" aria-label="Semana ${i}, ${esc(b.name)}. ${ds.filter((d) => done(d.id)).length} de ${ds.length} sesiones hechas"><span class="up"></span>${now ? '<span class="clip"></span>' : ''}${last && b.goal ? `<span class="top7">${esc(b.goal)}</span>` : ''}${[
+      return `<button class="wk ${now ? 'now' : ''} ${last ? 'last' : ''}" data-week="${esc(w.id)}" style="--h:${Math.max(6, h)}px" aria-pressed="${c?.w.id === w.id}" aria-label="Semana ${i}, ${esc(b.name)}. ${ds.filter((d) => done(d.id)).length} de ${ds.length} sesiones hechas"><span class="up"></span>${now ? '<span class="clip"></span>' : ''}${last && b.goal && b.goal.length < 5 ? `<span class="top7">${esc(b.goal)}</span>` : ''}${[
         ...ds,
       ]
         .reverse()
