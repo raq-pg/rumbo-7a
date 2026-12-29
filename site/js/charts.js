@@ -15,7 +15,7 @@ function draw(svg) {
     Rr = 22,
     Tt = 20,
     B = o.xName ? 44 : 28,
-    ys = o.pts.map((p) => p.y),
+    ys = o.pts.flatMap((p) => [p.y, p.y2]).filter((v) => v !== undefined && v !== null),
     yt =
       o.range || ticks(Math.min(...ys) - (o.scatter ? 1 : 0), Math.max(...ys) + (o.scatter ? 1 : 0), o.int),
     F = o.fy || fmt,
@@ -45,6 +45,7 @@ function draw(svg) {
       )
       .join('');
   }
+  if (o.two) return drawTwo(svg, o, { w, h, X, Y, yt, xl, F, L, Rr });
   const c = o.pts.map((p, i) => [X(p, i), Y(p.y)]),
     last = c.length - 1;
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -75,6 +76,34 @@ function draw(svg) {
         (q, i) =>
           `<circle class="hit" tabindex="0" role="img" aria-label="${esc(o.pts[i].tip.replace(/\n/g, ', '))}" data-tip="${esc(o.pts[i].tip)}" cx="${q[0]}" cy="${q[1]}" r="16"/>`,
       )
+      .join('');
+}
+// Dos líneas con la misma escala: y continua, y2 discontinua.
+function drawTwo(svg, o, { w, h, X, Y, yt, xl, F, L, Rr }) {
+  const line = (k, cls) => {
+    const c = o.pts.flatMap((p, i) => (p[k] === null ? [] : [[X(p, i), Y(p[k])]]));
+    return (
+      `<path class="l ${cls}" d="M${c.map((q) => q.map((z) => z.toFixed(1)).join()).join('L')}"/>` +
+      c.map((q) => `<circle class="p ${cls}" cx="${q[0]}" cy="${q[1]}" r="5"/>`).join('')
+    );
+  };
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.style.height = h + 'px';
+  svg.innerHTML =
+    yt
+      .map(
+        (v) =>
+          `<line class="g" x1="${L}" x2="${w - Rr / 2}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${esc(F(v))}</text>`,
+      )
+      .join('') +
+    xl +
+    line('y', '') +
+    line('y2', 'b') +
+    o.pts
+      .map((p, i) => {
+        const ys = [p.y, p.y2].filter((v) => v !== null).map(Y);
+        return `<rect class="hit" tabindex="0" role="img" aria-label="${esc(p.tip.replace(/\n/g, ', '))}" data-tip="${esc(p.tip)}" x="${X(p, i) - 16}" y="${Math.min(...ys) - 16}" width="32" height="${Math.max(...ys) - Math.min(...ys) + 32}"/>`;
+      })
       .join('');
 }
 const ro = new ResizeObserver((es) => es.forEach((e) => draw(e.target)));

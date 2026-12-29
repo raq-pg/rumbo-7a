@@ -880,3 +880,45 @@ nav a {
 .gbar i.ko {
   opacity: 0.35;
 }
+.setn {
+  font-weight: 500;
+  margin-top: 6px;
+}
+.set.uni .mark {
+  font-size: 14px;
+}
+.marks.side {
+  align-items: center;
+}
+.marks.side span {
+  min-width: 84px;
+}
+.plot .l.b {
+  stroke: var(--strap);
+  stroke-dasharray: 6 4;
+}
+.plot .p.b {
+  fill: var(--strap);
+}
+.key {
+  display: flex;
+  gap: 18px;
+  font-size: 14px;
+}
+.key span::before {
+  content: '';
+  display: inline-block;
+  width: 22px;
+  margin-right: 7px;
+  vertical-align: middle;
+  border-top: 3px solid var(--done);
+}
+.key .b::before {
+  border-top: 3px dashed var(--strap);
+}
+.sides th:first-child {
+  text-align: left;
+}
+.sides td {
+  white-space: nowrap;
+}

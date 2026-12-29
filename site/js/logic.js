@@ -62,14 +62,34 @@ export function byGrade(log, k) {
   return [...g.values()].sort((a, b) => b.i - a.i).map(({ rs, ...o }) => ({ ...o, r: mean(rs) }));
 }
 
+// ------------------------------------------------------------------ Lados
+
+// En un ejercicio unilateral, cada serie ocupa dos entradas seguidas: izquierda y derecha.
+export const SIDES = ['izquierda', 'derecha'];
+export function isUni(e) {
+  if (e.type !== 'series' && e.type !== 'tiempo') return false;
+  // Lo ya registrado se lee como se guardó, aunque el plan cambie después.
+  if (Array.isArray(e.log)) return e.log.some((x) => x.s);
+  return e.uni ?? (e.type === 'series' && /(por|cada) (lado|pierna|brazo)/i.test(e.reps || ''));
+}
+export const setName = (e, i) => (isUni(e) ? `serie ${(i >> 1) + 1}, ${SIDES[i % 2]}` : `serie ${i + 1}`);
+export const setsDone = (e) => {
+  const m = rows(e);
+  return isUni(e) ? new Set(m.flatMap((x, i) => (x.m ? [i >> 1] : []))).size : m.filter((x) => x.m).length;
+};
+// Pasa un borrador de una forma a otra: lo apuntado vale para los dos lados, o se queda el izquierdo.
+export const resize = (s, uni) =>
+  uni ? s.flatMap((x) => [{ ...x }, { ...x }]) : s.filter((_, i) => i % 2 === 0);
+
 export const desc = (e) => {
-  const p = [];
+  const p = [],
+    side = isUni(e) && !/lado|pierna|brazo/i.test(e.reps || '') ? ' por lado' : '';
   if (e.type === 'tiempo') {
     p.push(
-      `${e.sets} ${e.sets === 1 ? 'serie' : 'series'} de ${e.reps > 1 ? `${e.reps} × ` : ''}${e.work} s`,
+      `${e.sets} ${e.sets === 1 ? 'serie' : 'series'} de ${e.reps > 1 ? `${e.reps} × ` : ''}${e.work} s${side}`,
     );
     if (e.reps > 1 && e.rest) p.push(`${e.rest} s entre repeticiones`);
-  } else if (e.type === 'series') p.push(`${e.sets} series${e.reps ? ` de ${e.reps}` : ''}`);
+  } else if (e.type === 'series') p.push(`${e.sets} series${e.reps ? ` de ${e.reps}` : ''}${side}`);
   else if (e.type === 'vias') p.push(e.sets ? `${e.sets} ${climbWord(e, e.sets)}` : 'Sin número fijo');
   if (e.setRest) p.push(`${mmss(e.setRest)} entre series`);
   return p.join(', ');
@@ -78,7 +98,9 @@ export const desc = (e) => {
 export const rows = (e) => arr(e.log);
 export const str = (x) => ({ m: x?.m || 0, v: x?.v ?? '', kg: x?.kg ?? '', r: x?.r ?? '', g: x?.g ?? '' });
 export const logOf = (r) =>
-  r.ex ? Object.fromEntries(arr(r.ex).map((e) => [e.id, { s: rows(e).map(str), n: e.memo || '' }])) : null;
+  r.ex
+    ? Object.fromEntries(arr(r.ex).map((e) => [e.id, { s: rows(e).map(str), n: e.memo || '', u: isUni(e) }]))
+    : null;
 export const row = (l, i) => {
   while (l.s.length <= i) l.s.push(str());
   return l.s[i];
@@ -100,9 +122,11 @@ export function doneSet(e, l, i) {
     return;
   }
   if (x.v === '') x.v = planV(e);
-  if (x.kg === '' && i && l.s[i - 1].kg !== '') x.kg = l.s[i - 1].kg;
+  // Copia los kilos de la serie anterior; en unilaterales, antes los del mismo lado.
+  const prev = (isUni(e) ? [i - 2, i - 1] : [i - 1]).map((j) => l.s[j]?.kg ?? '').find((k) => k !== '');
+  if (x.kg === '' && prev !== undefined) x.kg = prev;
 }
-export const total = (e) => (e.type === 'libre' ? 1 : e.sets || 0);
+export const total = (e) => (e.type === 'libre' ? 1 : (e.sets || 0) * (isUni(e) ? 2 : 1));
 export const fmt = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
 export function count(m, e) {
   const ok = m.filter((x) => x.m === 1).length,
@@ -123,6 +147,11 @@ export function count(m, e) {
 export function sum(e) {
   const m = rows(e);
   if (e.type === 'vias' || e.type === 'libre') return count(m, e);
+  if (isUni(e))
+    return SIDES.map((t, k) => {
+      const log = m.filter((_, i) => i % 2 === k).map((x) => ({ ...x, s: undefined }));
+      return `${t[0].toUpperCase()}${t.slice(1)}: ${sum({ ...e, log })}`;
+    }).join('. ');
   const g = [];
   m.filter((x) => x.m === 1).forEach((x) => {
     const t = [
@@ -170,18 +199,28 @@ export const fresh = (k, o) => {
   return o;
 };
 export function phases(e, from) {
-  const p = [{ k: 'prep', t: 'Prepárate', s: 10, set: from, rep: 1 }];
-  for (let s = from; s <= e.sets; s++) {
+  // row es la entrada del registro: una por serie, o una por lado y serie en unilaterales.
+  const sides = isUni(e) ? 2 : 1,
+    last = total(e),
+    at = (row) => ({
+      row,
+      set: Math.ceil(row / sides),
+      rep: 1,
+      ...(sides === 2 ? { side: (row - 1) % 2 } : {}),
+    }),
+    p = [{ k: 'prep', t: 'Prepárate', s: 10, ...at(from) }];
+  for (let n = from; n <= last; n++) {
     for (let r = 1; r <= e.reps; r++) {
-      p.push({ k: 'work', t: 'Trabajo', s: e.work, set: s, rep: r, end: r === e.reps });
-      if (r < e.reps && e.rest) p.push({ k: 'rest', t: 'Descanso', s: e.rest, set: s, rep: r + 1 });
+      p.push({ k: 'work', t: 'Trabajo', s: e.work, ...at(n), rep: r, end: r === e.reps });
+      if (r < e.reps && e.rest) p.push({ k: 'rest', t: 'Descanso', s: e.rest, ...at(n), rep: r + 1 });
     }
-    if (s < e.sets) {
-      if (e.setRest) p.push({ k: 'rest', t: 'Descanso entre series', s: e.setRest, set: s + 1, rep: 1 });
+    if (n < last) {
+      if (at(n).side === 0) p.push({ k: 'prep', t: 'Cambia de lado', s: 10, ...at(n + 1) });
+      else if (e.setRest) p.push({ k: 'rest', t: 'Descanso entre series', s: e.setRest, ...at(n + 1) });
       else
         p.push(
-          { k: 'wait', t: 'Serie hecha', s: 0, set: s + 1, rep: 1 },
-          { k: 'prep', t: 'Prepárate', s: 5, set: s + 1, rep: 1 },
+          { k: 'wait', t: 'Serie hecha', s: 0, ...at(n + 1) },
+          { k: 'prep', t: 'Prepárate', s: 5, ...at(n + 1) },
         );
     }
   }
@@ -208,6 +247,7 @@ function cleanExercise(e) {
       setRest: int(e.setRest, 0, 3600),
     });
   if (type === 'vias' && typeof e.boulder === 'boolean') o.boulder = e.boulder;
+  if (typeof e?.uni === 'boolean' && (type === 'series' || type === 'tiempo')) o.uni = e.uni;
   if (e?.bw === true && (type === 'series' || type === 'tiempo')) o.bw = true;
   return o;
 }
@@ -242,6 +282,7 @@ const cleanSession = (s) => ({
       v: between(x?.v, 0, 9999),
       kg: between(x?.kg, -300, 500),
       r: between(x?.r, 1, 10),
+      ...(x?.s === 'i' || x?.s === 'd' ? { s: x.s } : {}),
       ...(e?.type === 'vias' && gradeIndex(x?.g, scaleOf(e)) >= 0 ? { g: String(x.g) } : {}),
     })),
     memo: text(e?.memo, 2000),

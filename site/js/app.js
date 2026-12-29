@@ -1,5 +1,10 @@
 // Interfaz: entrenar, plan, historial, métricas y temporizador.
 import {
+  SIDES,
+  isUni,
+  resize,
+  setName,
+  setsDone,
   GRADES,
   byGrade,
   gradeIndex,
@@ -117,7 +122,12 @@ function exs(s) {
     p = arr(s.d.ex);
   if (!r?.ex) return p;
   if (!editing) return arr(r.ex);
-  return [...p, ...arr(r.ex).filter((e) => !p.some((x) => x.id === e.id))];
+  // Al corregir una sesión, sus ejercicios conservan los lados con los que se registraron.
+  const as = (x) => {
+    const q = arr(r.ex).find((e) => e.id === x.id);
+    return q && rows(q).length && x.type === q.type ? { ...x, uni: isUni(q) } : x;
+  };
+  return [...p.map(as), ...arr(r.ex).filter((e) => !p.some((x) => x.id === e.id))];
 }
 function draft() {
   const s = cur(),
@@ -133,6 +143,14 @@ function draft() {
           notes: r.notes || '',
         }
       : { log: {}, date: null, ankle: null, notes: '' };
+  for (const x of exs(s)) {
+    const l = f.log[x.id],
+      u = isUni(x);
+    if (l && !!l.u !== u) {
+      l.s = resize(l.s, u);
+      l.u = u;
+    }
+  }
   return f;
 }
 const logs = (f, i) => f.log[i] || (f.log[i] = { s: [], n: '' });
@@ -206,22 +224,33 @@ function marksHtml(e, s, ro) {
     n = Math.max(total(e), s.length) + (!total(e) && !ro ? 1 : 0),
     climb = e.type === 'vias',
     b = climb && isBoulder(e),
-    w = b ? 'Bloque' : climb ? 'Vía' : 'Serie';
+    uni = isUni(e),
+    w = b ? 'Bloque' : climb ? 'Vía' : 'Serie',
+    nm = (i) => (uni ? setName(e, i) : `${w.toLowerCase()} ${i + 1}`),
+    cap = (t) => t[0].toUpperCase() + t.slice(1);
   const chip = (i) => {
     const m = s[i]?.m || 0;
-    return `<button type="button" class="mark m${m}" id="m-${i0}-${i}" data-mark="${i}" ${ro ? 'disabled' : ''} aria-label="${e.type === 'libre' ? 'Hecho' : `${w} ${i + 1}`}: ${m === 1 ? (climb ? SENT(e) : 'hecha') : m === 2 ? 'con caída' : 'pendiente'}">${e.type === 'libre' ? '✓' : i + 1}</button>`;
+    return `<button type="button" class="mark m${m}" id="m-${i0}-${i}" data-mark="${i}" ${ro ? 'disabled' : ''} aria-label="${e.type === 'libre' ? 'Hecho' : cap(nm(i))}: ${m === 1 ? (climb ? SENT(e) : 'hecha') : m === 2 ? 'con caída' : 'pendiente'}">${e.type === 'libre' ? '✓' : uni && !ro ? ['Izq', 'Der'][i % 2] : uni ? (i >> 1) + 1 : i + 1}</button>`;
   };
   const ix = Array.from({ length: n }, (_, i) => i);
+  if (ro && uni)
+    return SIDES.map(
+      (t, k) =>
+        `<div class="marks side"><span>${cap(t)}</span>${ix
+          .filter((i) => i % 2 === k)
+          .map(chip)
+          .join('')}</div>`,
+    ).join('');
   if (ro || e.type === 'libre') return `<div class="marks">${ix.map(chip).join('')}</div>`;
   const eff = (i) =>
-    `<select id="r-${i0}-${i}" data-s="${i}" data-c="r" aria-label="Esfuerzo, ${w.toLowerCase()} ${i + 1}">${opts(s[i]?.r ?? '')}</select>`;
+    `<select id="r-${i0}-${i}" data-s="${i}" data-c="r" aria-label="Esfuerzo, ${nm(i)}">${opts(s[i]?.r ?? '')}</select>`;
   if (climb)
     return `<div class="sets"><div class="set via hd" aria-hidden="true"><span>${w}</span><span>Grado</span><span>Esfuerzo</span></div>${ix.map((i) => `<div class="set via">${chip(i)}<select id="g-${i0}-${i}" data-s="${i}" data-c="g" aria-label="Grado, ${w.toLowerCase()} ${i + 1}">${gradeOpts(e, s[i]?.g ?? '')}</select>${eff(i)}</div>`).join('')}</div>`;
   const u = unit(e) === 's' ? 'Segundos' : 'Reps',
     pv = planV(e) || e.reps || '',
     inp = (i, c, l, ph) =>
-      `<input type="number" step="any" inputmode="decimal" id="${c}-${i0}-${i}" data-s="${i}" data-c="${c}" value="${esc(s[i]?.[c] ?? '')}" placeholder="${esc(ph)}" aria-label="${l}, serie ${i + 1}">`;
-  return `<div class="sets"><div class="set hd" aria-hidden="true"><span>Serie</span><span>${u}</span><span>${e.bw ? '± kg' : 'Kg'}</span><span>Esfuerzo</span></div>${ix.map((i) => `<div class="set">${chip(i)}${inp(i, 'v', u, pv)}${inp(i, 'kg', 'Kilos', '')}${eff(i)}</div>`).join('')}</div>`;
+      `<input type="number" step="any" inputmode="decimal" id="${c}-${i0}-${i}" data-s="${i}" data-c="${c}" value="${esc(s[i]?.[c] ?? '')}" placeholder="${esc(ph)}" aria-label="${l}, ${nm(i)}">`;
+  return `<div class="sets"><div class="set hd" aria-hidden="true"><span>${uni ? 'Lado' : 'Serie'}</span><span>${u}</span><span>${e.bw ? '± kg' : 'Kg'}</span><span>Esfuerzo</span></div>${ix.map((i) => `${uni && i % 2 === 0 ? `<p class="setn">Serie ${(i >> 1) + 1}</p>` : ''}<div class="set${uni ? ' uni' : ''}">${chip(i)}${inp(i, 'v', u, pv)}${inp(i, 'kg', 'Kilos', '')}${eff(i)}</div>`).join('')}</div>`;
 }
 function exHtml(s, e, f) {
   const ro = !f,
@@ -384,7 +413,50 @@ function hist() {
 }
 
 // Métricas. 1RM: Epley con repeticiones hechas + en reserva (10 - esfuerzo). Solo con esfuerzo de 7 a 10 y hasta 12 repeticiones totales.
-let dayId = '';
+let dayId = '',
+  side = '';
+// Compara izquierda y derecha: evolución de la mejor marca de cada lado y detalle del último día.
+function bothSides(ss, u, bw) {
+  if (!ss.length) return '';
+  const v = (q, k, f) => {
+      const a = q.s
+        .filter((x) => x.side === k)
+        .map(f)
+        .filter((x) => num(x) !== null);
+      return a.length ? a : null;
+    },
+    max = (f) => (q, k) => {
+      const a = v(q, k, f);
+      return a && Math.max(...a);
+    },
+    M = [
+      [`1RM estimado${bw ? ' con tu peso' : ''}`, max((x) => x.rm), 'kg'],
+      [`Carga máxima${bw ? ' con tu peso' : ''}`, max((x) => x.w), 'kg'],
+      [u === 's' ? 'Segundos, mejor serie' : 'Repeticiones, mejor serie', max((x) => x.v), u],
+      ['Esfuerzo medio', (q, k) => mean(v(q, k, (x) => x.r) || []), ''],
+    ],
+    has = ([, f]) => ss.some((q) => f(q, 0) !== null && f(q, 1) !== null),
+    main = M.find(has),
+    L = ss[ss.length - 1],
+    show = (x, un) => (x === null ? '–' : `${fmt(x)}${un ? ` ${un}` : ''}`);
+  let chart = '';
+  if (main) {
+    const [t, f, un] = main,
+      pts = ss
+        .map((q) => ({ l: short(q.r.date), y: f(q, 0), y2: f(q, 1), d: nice(q.r.date) }))
+        .filter((p) => p.y !== null || p.y2 !== null)
+        .map((p) => ({ ...p, tip: `Izquierda ${show(p.y, un)}\nDerecha ${show(p.y2, un)}\n${p.d}` }));
+    chart = `<div>${plot(`${t}${un ? ` (${un})` : ''}`, { pts, two: 1 })}<p class="key"><span>Izquierda</span><span class="b">Derecha</span></p></div>`;
+  }
+  return `<section><h3 style="margin-bottom:14px">Izquierda y derecha</h3><div class="tri">${chart}<div><h4>Último día, ${esc(nice(L.r.date))}</h4><table class="sides"><thead><tr><th></th><th>Izq.</th><th>Der.</th></tr></thead><tbody>${M.filter(
+    ([, f]) => f(L, 0) !== null || f(L, 1) !== null,
+  )
+    .map(
+      ([t, f, un]) =>
+        `<tr><th scope="row">${esc(t)}</th><td>${show(f(L, 0), un)}</td><td>${show(f(L, 1), un)}</td></tr>`,
+    )
+    .join('')}</tbody></table></div></div></section>`;
+}
 const gradePick = {};
 // Grados de una escala: pirámide de encadenes, grado máximo por sesión y esfuerzo en un mismo grado.
 function climbing(h, k, name = '') {
@@ -470,8 +542,7 @@ function metrics() {
       e: meanEff(r),
       n: arr(r.ex)
         .filter((e) => e.type !== 'libre')
-        .flatMap(rows)
-        .filter((x) => x.m).length,
+        .reduce((n, e) => n + setsDone(e), 0),
       a: num(r.ankle),
     }));
     const g = (t, k, u, o = {}) => {
@@ -484,16 +555,38 @@ function metrics() {
       `<div class="tri">${g('Esfuerzo medio', 'e', 'de esfuerzo', { range: [0, 5, 10] })}${g('Series y vías hechas', 'n', 'series o vías', { int: 1 })}${g('Molestia en el tobillo', 'a', 'de molestia', { range: [0, 5, 10] })}</div>${climbing(h, 'via')}${climbing(h, 'bloque')}`,
     );
   }
-  const ss = h
+  const ssAll = h
     .map(({ id, r }) => {
       const e = arr(r.ex).find((x) => same(x.name, filter));
       if (!e) return null;
-      const all = rows(e).map((x, i) => ({ ...x, i: i + 1, w: load(e, x, r.bw), rm: rm(e, x, num(r.bw)) })),
+      const uni = isUni(e);
+      const all = rows(e).map((x, i) => ({
+          ...x,
+          i: uni ? `${(i >> 1) + 1} ${['izq.', 'der.'][i % 2]}` : i + 1,
+          side: uni ? i % 2 : null,
+          w: load(e, x, r.bw),
+          rm: rm(e, x, num(r.bw)),
+        })),
         s = all.filter((x) => (e.type === 'vias' ? x.m : x.m === 1));
       return s.length ? { id, r, e, s } : null;
     })
     .filter(Boolean);
-  if (!ss.length) return put(none('Aún no has registrado este ejercicio.'));
+  if (!ssAll.length) return put(none('Aún no has registrado este ejercicio.'));
+  const uniSs = ssAll.filter((q) => q.s.some((x) => x.side !== null));
+  if (!uniSs.length) side = '';
+  const pickSide = uniSs.length
+      ? `<p style="max-width:420px"><label class="lab" for="mSide">Lado</label><select id="mSide">${[
+          ['', 'Los dos'],
+          ['0', 'Izquierda'],
+          ['1', 'Derecha'],
+        ]
+          .map(([v, t]) => `<option value="${v}" ${v === side ? 'selected' : ''}>${t}</option>`)
+          .join('')}</select></p>`
+      : '',
+    ss = ssAll
+      .map((q) => ({ ...q, s: side === '' ? q.s : q.s.filter((x) => String(x.side) === side) }))
+      .filter((q) => q.s.length);
+  if (!ss.length) return put(pickSide + none('Aún no has registrado este lado.'));
   const L = ss[ss.length - 1],
     E = L.e,
     via = E.type === 'vias',
@@ -615,8 +708,9 @@ function metrics() {
     rel = `<section><h3>Peso, ${u === 's' ? 'segundos' : 'repeticiones'} y esfuerzo</h3>${pts.length ? `<p class="soft" style="margin-bottom:12px">Cada círculo es una combinación de carga y ${u === 's' ? 'segundos' : 'repeticiones'}. El número es el esfuerzo medio.</p>${plot(U, { pts, scatter: 1, h: 300, int: 1, xName: `Carga${E.bw ? ' con tu peso' : ''} (kg)` })}` : none(E.bw ? 'Apunta tu peso corporal en la sesión para ver esta relación.' : 'Apunta los kilos de las series para ver esta relación.')}</section>`;
   }
   const hasRm = all.some((x) => x.rm);
-  put(`${kpi.length ? `<div class="kpi">${kpi.map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('')}</div>` : ''}
+  put(`${pickSide}${kpi.length ? `<div class="kpi">${kpi.map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('')}</div>` : ''}
  <section><h3 style="margin-bottom:14px">Evolución entre sesiones</h3><div class="tri">${evos}</div></section>
+ ${bothSides(uniSs, u, E.bw)}
  <section><div class="head" style="margin-bottom:14px"><h3>Dentro del mismo día</h3><select id="mDay" aria-label="Sesión" style="width:auto">${ss
    .slice()
    .reverse()
@@ -823,6 +917,8 @@ function openItem(t, vals) {
    )
    .join('')}</div></fieldset>
  <label class="check" data-for="tiempo series"><input type="checkbox" id="iBw" name="iBw" ${o.bw ? 'checked' : ''}>Se carga también el peso corporal (dominadas, suspensiones)</label>
+ <label class="check" data-for="tiempo series"><input type="checkbox" id="iUni" name="iUni" ${isUni(o) ? 'checked' : ''}>Unilateral: apuntar izquierda y derecha por separado</label>
+ ${t.add ? '' : `<label class="check" id="uniAll" hidden><input type="checkbox" id="iUniAll" name="iUniAll" checked>Cambiarlo en todos los días del plan que tienen este ejercicio</label>`}
  ${fld('iNote', 'Detalle <small>opcional</small>', o.note, 'type="text" maxlength="200" placeholder="Regleta de 20 mm, semiarqueo"')}
  ${t.add ? `<label class="check"><input type="checkbox" id="iAll" name="iAll">Añadir también al día ${esc(find({ ...t, k: 'day' }).o?.name)} de las demás semanas del bloque</label>` : ''}`
      : ''
@@ -859,7 +955,8 @@ const v = (i) => $('#' + i)?.value.trim() ?? '',
   };
 async function submitItem() {
   const { t } = dlg,
-    k = t.k;
+    k = t.k,
+    touched = new Set([t.b]);
   if (k !== 'week' && !v('iName')) return (err('Escribe un nombre.'), $('#iName').focus());
   if (k === 'block' && t.add) {
     const id = newId(),
@@ -920,6 +1017,7 @@ async function submitItem() {
     const y = $('#itemF [name=iType]:checked').value,
       n = { id: o.id, name: v('iName'), type: y, note: v('iNote') };
     if ((y === 'tiempo' || y === 'series') && $('#iBw').checked) n.bw = true;
+    if (y === 'tiempo' || y === 'series') n.uni = $('#iUni').checked;
     if (y === 'vias') n.boulder = $('#iScale-bloque').checked;
     if (y !== 'libre') n.sets = int(v('iSets'), y === 'vias' ? 0 : 1, 50);
     if (y === 'series') {
@@ -941,9 +1039,26 @@ async function submitItem() {
             if (d.id !== f.d.id && same(d.name, f.d.name)) d.ex = [...arr(d.ex), { ...n, id: newId() }];
           }),
         );
-    } else f.a[f.i] = n;
+    } else {
+      f.a[f.i] = n;
+      if (!$('#uniAll').hidden && $('#iUniAll').checked)
+        for (const [id, b] of Object.entries(B))
+          for (const w of arr(b.weeks))
+            for (const d of arr(w.days))
+              for (const x of arr(d.ex))
+                if (x !== n && x.type === y && same(x.name, o.name)) {
+                  x.uni = n.uni;
+                  touched.add(id);
+                }
+    }
   }
-  if (await saveBlocks([[t.b, B[t.b]]], 'Guardado')) closeItem();
+  if (
+    await saveBlocks(
+      [...touched].map((id) => [id, B[id]]),
+      'Guardado',
+    )
+  )
+    closeItem();
   else err('No se ha podido guardar. Vuelve a intentarlo.');
 }
 async function act(a) {
@@ -1026,8 +1141,8 @@ function startTimer(e, mode) {
   const s = cur(),
     m = logs(draft(), e.id).s;
   let from = 1;
-  while (m[from - 1]?.m && from <= e.sets) from++;
-  if (from > e.sets) from = 1;
+  while (m[from - 1]?.m && from <= total(e)) from++;
+  if (from > total(e)) from = 1;
   T = {
     e,
     sid: s.id,
@@ -1081,7 +1196,7 @@ function tick() {
   while (!T.over && T.p[T.i].k !== 'wait' && now >= T.end) {
     const p = T.p[T.i],
       e = T.end;
-    if (p.end) markSet(p.set);
+    if (p.end) markSet(p.row);
     enter(T.i + 1, e);
   }
   if (!T.over && T.p[T.i].k !== 'wait') {
@@ -1127,7 +1242,7 @@ function paint() {
     '#tInfo',
     T.over || T.rest
       ? ''
-      : `Serie ${p.set} de ${T.e.sets}${T.e.reps > 1 ? `, repetición ${p.rep} de ${T.e.reps}` : ''}`,
+      : `Serie ${p.set} de ${T.e.sets}${p.side === undefined ? '' : `, ${SIDES[p.side]}`}${T.e.reps > 1 ? `, repetición ${p.rep} de ${T.e.reps}` : ''}`,
   );
   set(
     '#tNext',
@@ -1137,11 +1252,15 @@ function paint() {
         ? 'Última de la serie'
         : `Después: ${n.t.toLowerCase()}${n.s ? `, ${mmss(n.s)}` : ''}`,
   );
-  const q = T.last && (T.over || p.k === 'wait' || (p.k === 'rest' && p.rep === 1)) ? T.last : 0;
+  const q =
+    T.last &&
+    (T.over || p.k === 'wait' || (p.k === 'rest' && p.rep === 1) || (p.k === 'prep' && p.side === 1))
+      ? T.last
+      : 0;
   $('#tEff').hidden = !q;
   if (q && T.shown !== q) {
     T.shown = q;
-    $('#tEff label').textContent = `Esfuerzo de la serie ${q}`;
+    $('#tEff label').textContent = `Esfuerzo de la ${setName(T.e, q - 1)}`;
     $('#tR').innerHTML = opts(logs(drafts[T.sid], T.e.id).s[q - 1]?.r ?? '');
   }
   $('#tBar i').style.width =
@@ -1295,11 +1414,12 @@ document.addEventListener('submit', async (e) => {
         { log: _old, memo: _memo, ...c } = copy(x);
       return {
         ...c,
-        log: l.s.map((q) => ({
+        log: l.s.map((q, i) => ({
           m: q.m,
           v: nn(q.v, 0, 9999),
           kg: nn(q.kg, -300, 500),
           r: nn(q.r, 1, 10),
+          ...(isUni(x) ? { s: 'id'[i % 2] } : {}),
           ...(x.type === 'vias' && q.g ? { g: q.g } : {}),
         })),
         memo: l.n.trim(),
@@ -1328,13 +1448,18 @@ document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'filter') {
     filter = t.value;
-    dayId = '';
+    dayId = side = '';
     return metrics();
   }
   if (t.id === 'mDay') {
     dayId = t.value;
     metrics();
     return $('#mDay')?.focus();
+  }
+  if (t.id === 'mSide') {
+    side = t.value;
+    metrics();
+    return $('#mSide')?.focus();
   }
   if (t.dataset.grade) {
     gradePick[t.dataset.grade] = t.value;
@@ -1352,6 +1477,10 @@ document.addEventListener('input', (e) => {
   }
   if (t.closest('#itemF')) {
     if (t.name === 'iType') kinds();
+    if (t.id === 'iUni') dlg.uni = true;
+    if (t.id === 'iReps' && dlg.t.add && !dlg.uni)
+      $('#iUni').checked = isUni({ type: 'series', reps: t.value });
+    if ($('#uniAll')) $('#uniAll').hidden = !dlg.uni || $('#iUni').checked === $('#iUni').defaultChecked;
     // En un ejercicio nuevo, la escala sigue al nombre hasta que se elige a mano.
     if (t.name === 'iScale') dlg.scaled = true;
     if (t.id === 'iName' && dlg.t.add && !dlg.scaled && $('#iScale-via'))

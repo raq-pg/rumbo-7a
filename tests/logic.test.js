@@ -180,3 +180,81 @@ test('copia: conserva los grados válidos y descarta los demás', () => {
   assert.equal(read('6b+'), '6b+');
   assert.equal(read('<b>'), undefined);
 });
+
+const remo = { id: 'r', name: 'Remo', type: 'series', sets: 2, reps: '8', uni: true };
+test('unilateral: se marca en el ejercicio o se deduce de las repeticiones', () => {
+  assert.equal(L.isUni(remo), true);
+  assert.equal(L.isUni({ type: 'series', reps: '6-8 por lado' }), true);
+  assert.equal(L.isUni({ type: 'series', reps: '6-8 por lado', uni: false }), false);
+  assert.equal(L.isUni({ type: 'tiempo', reps: 2 }), false);
+  assert.equal(
+    L.isUni({ type: 'series', reps: '8 por lado', log: [{ m: 1 }] }),
+    false,
+    'lo guardado sin lados',
+  );
+  assert.equal(L.isUni({ ...remo, uni: false, log: [{ m: 1, s: 'i' }] }), true, 'lo guardado con lados');
+});
+test('unilateral: cada serie tiene dos entradas y copia los kilos de su lado', () => {
+  assert.equal(L.total(remo), 4);
+  assert.equal(L.setName(remo, 3), 'serie 2, derecha');
+  const l = { s: [], n: '' };
+  L.doneSet(remo, l, 0);
+  l.s[0].kg = '10';
+  L.doneSet(remo, l, 1);
+  assert.equal(l.s[1].kg, '10');
+  l.s[1].kg = '8';
+  L.doneSet(remo, l, 2);
+  L.doneSet(remo, l, 3);
+  assert.deepEqual(
+    l.s.map((x) => x.kg),
+    ['10', '8', '10', '8'],
+  );
+});
+test('unilateral: resumen por lado y series contadas una vez', () => {
+  const x = (s, v) => ({ m: 1, v, kg: 10, r: 8, s }),
+    e = { ...remo, log: [x('i', 8), x('d', 6), x('i', 8), { m: 0, s: 'd' }] };
+  assert.equal(
+    L.sum(e),
+    'Izquierda: 2 × (8 reps, +10 kg, esfuerzo 8). Derecha: 1 × (6 reps, +10 kg, esfuerzo 8)',
+  );
+  assert.equal(L.setsDone(e), 2);
+});
+test('unilateral: el temporizador hace los dos lados antes de descansar', () => {
+  const e = { type: 'tiempo', uni: true, sets: 2, reps: 1, work: 30, rest: 0, setRest: 60 };
+  assert.deepEqual(
+    L.phases(e, 1).map((p) => `${p.k}${p.set}${p.side}`),
+    ['prep10', 'work10', 'prep11', 'work11', 'rest20', 'work20', 'prep21', 'work21'],
+  );
+  assert.deepEqual(
+    L.phases(e, 1)
+      .filter((p) => p.end)
+      .map((p) => p.row),
+    [1, 2, 3, 4],
+  );
+});
+test('unilateral: cambiar de forma conserva lo apuntado', () => {
+  assert.deepEqual(
+    L.resize([{ v: 8 }, { v: 7 }], true).map((x) => x.v),
+    [8, 8, 7, 7],
+  );
+  assert.deepEqual(
+    L.resize([{ v: 8 }, { v: 6 }, { v: 7 }], false).map((x) => x.v),
+    [8, 7],
+  );
+});
+test('unilateral: la copia conserva los lados', () => {
+  const ex = {
+    ...remo,
+    note: '',
+    setRest: 0,
+    log: [
+      { m: 1, v: 8, kg: 10, r: 8, s: 'i' },
+      { m: 1, v: 6, kg: 10, r: 9, s: 'd' },
+    ],
+    memo: '',
+  };
+  const r = L.readBackup(
+    JSON.stringify(L.makeBackup({}, { d: { status: 'done', date: '2026-12-29', ex: [ex] } })),
+  );
+  assert.deepEqual(r.sessions.d.ex[0], ex);
+});

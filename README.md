@@ -1,6 +1,6 @@
 # Rumbo al 7a
 
-App web para planificar y registrar entrenamientos de escalada: bloques, semanas, días y ejercicios, temporizador para suspensiones, esfuerzo por serie, grado de vías y bloques, y métricas. Cada persona tiene su propio plan y sus registros. Las cuentas nuevas no pueden usarla hasta que quien administra las aprueba.
+App web para planificar y registrar entrenamientos de escalada: bloques, semanas, días y ejercicios, temporizador para suspensiones, esfuerzo por serie, grado de vías y bloques, ejercicios unilaterales y métricas. Cada persona tiene su propio plan y sus registros. Las cuentas nuevas no pueden usarla hasta que quien administra las aprueba.
 
 La web es estática (HTML, CSS y JavaScript sin compilación) y se publica en GitHub Pages. Los datos y las cuentas están en Supabase.
 
