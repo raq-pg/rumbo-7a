@@ -9,6 +9,7 @@ import {
   byGrade,
   gradeIndex,
   isBoulder,
+  namedGrades,
   plannedGrades,
   scaleOf,
   newId,
@@ -916,6 +917,7 @@ function openItem(t, vals) {
        `<label><input type="radio" name="iScale" id="iScale-${v}" value="${v}" ${v === scaleOf(o) ? 'checked' : ''}><span>${l}</span></label>`,
    )
    .join('')}</div></fieldset>
+ <fieldset data-for="vias"><legend>Grado previsto <small>opcional</small></legend><div class="duo"><div><label class="lab" for="iG1">Desde</label><select id="iG1"></select></div><div><label class="lab" for="iG2">Hasta</label><select id="iG2"></select></div></div><p class="soft">Si es un solo grado, elige solo «Desde».</p></fieldset>
  <label class="check" data-for="tiempo series"><input type="checkbox" id="iBw" name="iBw" ${o.bw ? 'checked' : ''}>Se carga también el peso corporal (dominadas, suspensiones)</label>
  <label class="check" data-for="tiempo series"><input type="checkbox" id="iUni" name="iUni" ${isUni(o) ? 'checked' : ''}>Unilateral: apuntar izquierda y derecha por separado</label>
  ${t.add ? '' : `<label class="check" id="uniAll" hidden><input type="checkbox" id="iUniAll" name="iUniAll" checked>Cambiarlo en todos los días del plan que tienen este ejercicio</label>`}
@@ -933,8 +935,24 @@ function openItem(t, vals) {
         const v = vals[e.id];
         if (v !== undefined) typeof v === 'boolean' ? (e.checked = v) : (e.value = v);
       });
+  if (k === 'ex') {
+    planSel(plannedGrades(o));
+    dlg.ownGrades = Array.isArray(o.grades);
+  }
   kinds();
   if (!$('#item').open) $('#item').showModal();
+}
+// Rellena los dos selectores de grado previsto con la escala elegida.
+function planSel(g) {
+  const k = $('#iScale-bloque').checked ? 'bloque' : 'via',
+    fill = (id, x) =>
+      ($(id).innerHTML =
+        '<option value="">–</option>' +
+        GRADES[k]
+          .map((y) => `<option value="${y}" ${x && same(x, y) ? 'selected' : ''}>${y}</option>`)
+          .join(''));
+  fill('#iG1', g[0]);
+  fill('#iG2', g.length > 1 ? g.at(-1) : '');
 }
 function kinds() {
   const y = $('#itemF [name=iType]:checked')?.value;
@@ -1018,7 +1036,12 @@ async function submitItem() {
       n = { id: o.id, name: v('iName'), type: y, note: v('iNote') };
     if ((y === 'tiempo' || y === 'series') && $('#iBw').checked) n.bw = true;
     if (y === 'tiempo' || y === 'series') n.uni = $('#iUni').checked;
-    if (y === 'vias') n.boulder = $('#iScale-bloque').checked;
+    if (y === 'vias') {
+      n.boulder = $('#iScale-bloque').checked;
+      n.grades = [v('iG1'), v('iG2')].filter(Boolean);
+      // Si coincide con el nombre no se guarda: así sigue al nombre cuando cambie.
+      if (plannedGrades(n).join() === namedGrades(n).join()) delete n.grades;
+    }
     if (y !== 'libre') n.sets = int(v('iSets'), y === 'vias' ? 0 : 1, 50);
     if (y === 'series') {
       n.reps = v('iReps');
@@ -1485,6 +1508,16 @@ document.addEventListener('input', (e) => {
     if (t.name === 'iScale') dlg.scaled = true;
     if (t.id === 'iName' && dlg.t.add && !dlg.scaled && $('#iScale-via'))
       $(`#iScale-${scaleOf({ name: t.value })}`).checked = true;
+    if (t.id === 'iG1' || t.id === 'iG2') dlg.graded = true;
+    // El grado previsto también sigue al nombre mientras no se elija aquí.
+    if ((t.id === 'iName' || t.name === 'iScale') && $('#iG1')) {
+      const boulder = $('#iScale-bloque').checked;
+      planSel(
+        dlg.graded || dlg.ownGrades
+          ? [v('iG1'), v('iG2')].filter(Boolean)
+          : namedGrades({ name: v('iName'), boulder }),
+      );
+    }
     dlg.vals = Object.fromEntries(
       [...$('#itemF').querySelectorAll('input')].map((x) => [
         x.id,

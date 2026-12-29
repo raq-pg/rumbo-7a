@@ -39,14 +39,18 @@ export const scaleOf = (e) => (isBoulder(e) ? 'bloque' : 'via');
 const inScale = (g, k) => (k === 'bloque' ? String(g).toUpperCase() : String(g).toLowerCase());
 export const gradeIndex = (g, k) => GRADES[k].indexOf(inScale(g ?? '', k));
 export const climbWord = (e, n = 1) => (isBoulder(e) ? 'bloque' : 'vía') + (n === 1 ? '' : 's');
-// Grados que anuncia el nombre: «Vías 5c-6a» son 5c y 6a; «Vías 6b», solo 6b.
-export function plannedGrades(e) {
-  const k = scaleOf(e),
-    ix = [...String(e.name || '').matchAll(/(?:^|[^\w+])([3-9][abc]\+?)/gi)]
-      .map((m) => gradeIndex(m[1], k))
-      .filter((i) => i >= 0);
+const span = (gs, k) => {
+  const ix = gs.map((g) => gradeIndex(g, k)).filter((i) => i >= 0);
   return ix.length ? GRADES[k].slice(Math.min(...ix), Math.max(...ix) + 1) : [];
-}
+};
+// Grados que anuncia el nombre: «Vías 5c-6a» son 5c y 6a; «Vías 6b», solo 6b.
+export const namedGrades = (e) =>
+  span(
+    [...String(e.name || '').matchAll(/(?:^|[^\w+])([3-9][abc]\+?)/gi)].map((m) => m[1]),
+    scaleOf(e),
+  );
+// Los elegidos en el ejercicio mandan sobre el nombre; una lista vacía es «sin grado previsto».
+export const plannedGrades = (e) => (Array.isArray(e.grades) ? span(e.grades, scaleOf(e)) : namedGrades(e));
 // Reúne por grado los intentos de una misma escala, del más difícil al más fácil.
 export function byGrade(log, k) {
   const g = new Map();
@@ -90,7 +94,11 @@ export const desc = (e) => {
     );
     if (e.reps > 1 && e.rest) p.push(`${e.rest} s entre repeticiones`);
   } else if (e.type === 'series') p.push(`${e.sets} series${e.reps ? ` de ${e.reps}` : ''}${side}`);
-  else if (e.type === 'vias') p.push(e.sets ? `${e.sets} ${climbWord(e, e.sets)}` : 'Sin número fijo');
+  else if (e.type === 'vias') {
+    p.push(e.sets ? `${e.sets} ${climbWord(e, e.sets)}` : 'Sin número fijo');
+    const g = Array.isArray(e.grades) ? plannedGrades(e) : [];
+    if (g.length) p.push(g.length > 1 ? `de ${g[0]} a ${g.at(-1)}` : g[0]);
+  }
   if (e.setRest) p.push(`${mmss(e.setRest)} entre series`);
   return p.join(', ');
 };
@@ -247,6 +255,8 @@ function cleanExercise(e) {
       setRest: int(e.setRest, 0, 3600),
     });
   if (type === 'vias' && typeof e.boulder === 'boolean') o.boulder = e.boulder;
+  if (type === 'vias' && Array.isArray(e.grades))
+    o.grades = e.grades.filter((g) => gradeIndex(g, scaleOf(o)) >= 0).slice(0, 2);
   if (typeof e?.uni === 'boolean' && (type === 'series' || type === 'tiempo')) o.uni = e.uni;
   if (e?.bw === true && (type === 'series' || type === 'tiempo')) o.bw = true;
   return o;

@@ -258,3 +258,21 @@ test('unilateral: la copia conserva los lados', () => {
   );
   assert.deepEqual(r.sessions.d.ex[0], ex);
 });
+
+test('grado previsto: el elegido manda sobre el nombre', () => {
+  const e = { name: 'Vías 6b', type: 'vias', sets: 4 };
+  assert.deepEqual(L.plannedGrades({ ...e, grades: ['5c', '6a+'] }), ['5c', '6a', '6a+']);
+  assert.deepEqual(L.plannedGrades({ ...e, grades: ['6a+', '6a'] }), ['6a', '6a+'], 'orden invertido');
+  assert.deepEqual(L.plannedGrades({ ...e, grades: [] }), [], 'sin grado previsto');
+  assert.equal(L.desc({ ...e, name: 'Resistencia', grades: ['6a', '6b'] }), '4 vías, de 6a a 6b');
+  assert.equal(L.desc({ ...e, name: 'Resistencia', grades: ['6a'] }), '4 vías, 6a');
+  const b = {
+    b: {
+      name: 'B',
+      weeks: [{ id: 'w', days: [{ id: 'd', ex: [{ ...e, id: 'e', grades: ['6a', '<b>'] }] }] }],
+    },
+  };
+  assert.deepEqual(L.readBackup(JSON.stringify(L.makeBackup(b, {}))).blocks.b.weeks[0].days[0].ex[0].grades, [
+    '6a',
+  ]);
+});
